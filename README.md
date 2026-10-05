@@ -4,6 +4,14 @@ A digital menu and order management system for restaurants, built as an event-dr
 
 This project was built as a technical showcase of Next.js, NestJS, RabbitMQ, and independently deployable services.
 
+## Live Demo
+
+| App | URL |
+|-----|-----|
+| Customer (menu, cart, order status) | https://restaurant-digital-web.vercel.app/ |
+| Kitchen (live kitchen queue) | https://restaurant-digital-kitchen.vercel.app/ |
+| Waiter (table management, billing) | https://restaurant-digital-waiter.vercel.app/ |
+
 ## Architecture
 
 Each service owns its own database and never reaches into another service's data. All cross-service communication happens exclusively through RabbitMQ queues.

@@ -32,7 +32,11 @@ export class KitchenController {
     @Param('orderId', ParseUUIDPipe) orderId: string,
     @Body() { status }: UpdateStatusDto,
   ) {
-    const order = await this.kitchenService.updateStatus(orderId, status);
+    const { order, changed } = await this.kitchenService.updateStatus(
+      orderId,
+      status,
+    );
+    if (!changed) return order;
 
     await this.kitchenPublisher.publishStatusUpdated(
       order.orderId,

@@ -115,24 +115,35 @@ export class KitchenService
   async updateStatus(
     orderId: string,
     status: 'preparing' | 'ready',
-  ): Promise<KitchenOrderRecord> {
+  ): Promise<{ order: KitchenOrderRecord; changed: boolean }> {
     const { data, error } = await this.supabase
       .from('kitchen_orders')
       .update({ status, updated_at: new Date().toISOString() })
       .eq('order_id', orderId)
+      // Só avança: repetir o status, ou voltar, não muda nada nem gera evento.
+      .in('status', status === 'preparing' ? ['pending'] : ['pending', 'preparing'])
       .select()
       .maybeSingle();
 
     if (error) {
       throw new Error(`Failed to update order ${orderId}: ${error.message}`);
     }
-    if (!data) {
+    if (data) {
+      return { order: toRecord(data as KitchenOrderRow), changed: true };
+    }
+
+    const { data: current } = await this.supabase
+      .from('kitchen_orders')
+      .select('*')
+      .eq('order_id', orderId)
+      .maybeSingle();
+    if (!current) {
       throw new NotFoundException(
         `Order ${orderId} not found in kitchen queue`,
       );
     }
 
-    return toRecord(data as KitchenOrderRow);
+    return { order: toRecord(current as KitchenOrderRow), changed: false };
   }
 
   async clearFinished(tableNumber?: number): Promise<number> {

@@ -95,6 +95,11 @@ test('pedido vai da mesa à cozinha e à conta fechada', async () => {
     }
     assert.ok(received.includes('queue:updated'));
 
+    const back = await api('PATCH', `/kitchen/orders/${created.id}/status`, {
+      status: 'preparing',
+    });
+    assert.equal(back.body.status, 'ready', 'o pedido pronto voltou para preparo');
+
     assert.equal(
       (await api('POST', `/sales/table/${table}/request-bill`)).status,
       201,

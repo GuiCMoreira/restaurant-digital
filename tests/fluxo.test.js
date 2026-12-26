@@ -8,7 +8,6 @@ const { io } = require('socket.io-client');
 const BASE = process.env.BASE_URL ?? 'http://localhost:4310';
 // Cada rodada conta como um visitante novo no limite de ações por minuto.
 const visitor = `teste-${process.pid}-${Date.now()}`;
-const newTable = () => 100 + Math.floor(Math.random() * 900);
 
 async function api(method, path, body) {
   const response = await fetch(BASE + path, {
@@ -37,6 +36,12 @@ const order = (tableNumber, items = [{ id: 'x-bacon', quantity: 2 }]) =>
   api('POST', '/orders', { tableNumber, items });
 const sale = async (table) => (await api('GET', `/sales/table/${table}`)).body;
 
+/** Sorteia uma mesa sem comanda aberta. */
+async function newTable() {
+  const table = 100 + Math.floor(Math.random() * 900);
+  return (await sale(table)) ? newTable() : table;
+}
+
 before(() =>
   eventually(
     async () => (await fetch(`${BASE}/health/ready`)).ok,
@@ -46,7 +51,7 @@ before(() =>
 );
 
 test('pedido vai da mesa à cozinha e à conta fechada', async () => {
-  const table = newTable();
+  const table = await newTable();
   const received = [];
   const customer = io(BASE);
   const kitchen = io(`${BASE}/kitchen`, { path: '/kitchen/socket.io' });
@@ -117,7 +122,7 @@ test('pedido vai da mesa à cozinha e à conta fechada', async () => {
 });
 
 test('pedidos simultâneos caem numa única comanda, com o total certo', async () => {
-  const table = newTable();
+  const table = await newTable();
   const results = await Promise.all(Array.from({ length: 5 }, () => order(table)));
   assert.ok(results.every(({ status }) => status === 201));
 
@@ -131,7 +136,7 @@ test('pedidos simultâneos caem numa única comanda, com o total certo', async (
 });
 
 test('fechar a conta junto com um pedido novo não perde o pedido', async () => {
-  const table = newTable();
+  const table = await newTable();
   const { body: first } = await order(table);
   await eventually(() => sale(table), 'a comanda não abriu');
   for (const status of ['preparing', 'ready']) {
@@ -155,7 +160,7 @@ test('fechar a conta junto com um pedido novo não perde o pedido', async () => 
 });
 
 test('o servidor ignora nome e preço enviados pelo navegador', async () => {
-  const { body } = await order(newTable(), [
+  const { body } = await order(await newTable(), [
     { id: 'brownie', quantity: 1, price: 0, name: 'texto qualquer' },
   ]);
   assert.equal(body.total_amount, 15);
@@ -163,7 +168,7 @@ test('o servidor ignora nome e preço enviados pelo navegador', async () => {
 });
 
 test('entradas inválidas são recusadas', async () => {
-  const table = newTable();
+  const table = await newTable();
   const invalid = [
     order(table, []),
     order(table, [{ id: 'nao-existe', quantity: 1 }]),

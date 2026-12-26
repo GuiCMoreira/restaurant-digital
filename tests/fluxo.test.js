@@ -6,15 +6,18 @@ const net = require('node:net');
 const { io } = require('socket.io-client');
 
 const BASE = process.env.BASE_URL ?? 'http://localhost:4310';
-// Cada rodada conta como um visitante novo no limite de ações por minuto.
-const visitor = `teste-${process.pid}-${Date.now()}`;
+// Localmente cada rodada conta como um visitante novo no limite de ações por minuto.
+// Em produção a Cloudflare recusa quem tenta escrever esse cabeçalho.
+const visitor = BASE.startsWith('https')
+  ? {}
+  : { 'cf-connecting-ip': `teste-${process.pid}-${Date.now()}` };
 
 async function api(method, path, body) {
   const response = await fetch(BASE + path, {
     method,
     headers: {
       'Content-Type': 'application/json',
-      'cf-connecting-ip': visitor,
+      ...visitor,
     },
     body: body && JSON.stringify(body),
   });

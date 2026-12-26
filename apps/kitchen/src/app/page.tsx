@@ -53,7 +53,7 @@ export default function KitchenPage() {
         })
       );
     } catch {
-      // backend indisponível — a fila inicial fica vazia até a próxima atualização via WebSocket
+      // backend indisponível: a fila inicial fica vazia até a próxima atualização via WebSocket
     }
   }, []);
 

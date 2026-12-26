@@ -86,7 +86,7 @@ export default function MesaComandaPage({ params }: { params: { numero: string }
             >
               <ArrowLeft size={20} />
             </button>
-            <h1 className="font-serif text-2xl font-bold text-forest">Mesa {numero} — Comanda</h1>
+            <h1 className="font-serif text-2xl font-bold text-forest">Comanda da mesa {numero}</h1>
           </div>
           <ConnectionStatus connected={connected} />
         </div>

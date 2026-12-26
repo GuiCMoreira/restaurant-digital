@@ -7,6 +7,9 @@ const SLOW_AFTER_MS = 2500;
 const RETRY_EVERY_MS = 4000;
 const GIVE_UP_AFTER_MS = 3 * 60 * 1000;
 
+const RELOAD_KEY = "demo:recarregou";
+const MIN_RELOAD_GAP_MS = 60_000;
+
 type Status = "ok" | "waking" | "down";
 
 async function isReady(): Promise<boolean> {
@@ -21,18 +24,27 @@ async function isReady(): Promise<boolean> {
   }
 }
 
+/** No máximo uma recarga por minuto, para um servidor instável não prender a página num laço. */
+function reloadOnce() {
+  try {
+    const last = Number(window.sessionStorage.getItem(RELOAD_KEY));
+    if (Date.now() - last < MIN_RELOAD_GAP_MS) return;
+    window.sessionStorage.setItem(RELOAD_KEY, String(Date.now()));
+  } catch {
+    return;
+  }
+  window.location.reload();
+}
+
 /** Avisa quando o servidor gratuito está acordando, para a tela não parecer quebrada. */
 export default function ServerStatus() {
   const [status, setStatus] = useState<Status>("ok");
 
   useEffect(() => {
     let active = true;
-    let waited = false;
+    let failed = false;
     const startedAt = Date.now();
-    const slowTimer = setTimeout(() => {
-      waited = true;
-      setStatus("waking");
-    }, SLOW_AFTER_MS);
+    const slowTimer = setTimeout(() => setStatus("waking"), SLOW_AFTER_MS);
 
     async function check() {
       while (active) {
@@ -40,9 +52,11 @@ export default function ServerStatus() {
           clearTimeout(slowTimer);
           if (!active) return;
           // As telas já tentaram carregar os dados e falharam: recomeça com o servidor de pé.
-          if (waited) window.location.reload();
+          setStatus("ok");
+          if (failed) reloadOnce();
           return;
         }
+        failed = true;
         if (active && Date.now() - startedAt > GIVE_UP_AFTER_MS) setStatus("down");
         await new Promise((resolve) => setTimeout(resolve, RETRY_EVERY_MS));
       }

@@ -13,13 +13,23 @@ export function useTableFilter() {
 
   useEffect(() => {
     const fromUrl = new URLSearchParams(window.location.search).get("mesa");
-    if (fromUrl) window.sessionStorage.setItem(STORAGE_KEY, fromUrl);
-    const value = Number(window.sessionStorage.getItem(STORAGE_KEY));
+    let stored = fromUrl;
+    try {
+      if (fromUrl) window.sessionStorage.setItem(STORAGE_KEY, fromUrl);
+      stored = window.sessionStorage.getItem(STORAGE_KEY);
+    } catch {
+      // armazenamento bloqueado: vale só o endereço
+    }
+    const value = Number(stored);
     setTable(Number.isInteger(value) && value > 0 ? value : null);
   }, []);
 
   const clear = useCallback(() => {
-    window.sessionStorage.removeItem(STORAGE_KEY);
+    try {
+      window.sessionStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // armazenamento bloqueado: não há o que limpar
+    }
     window.history.replaceState(null, "", window.location.pathname);
     setTable(null);
   }, []);

@@ -6,12 +6,17 @@ const net = require('node:net');
 const { io } = require('socket.io-client');
 
 const BASE = process.env.BASE_URL ?? 'http://localhost:4310';
+// Cada rodada conta como um visitante novo no limite de ações por minuto.
+const visitor = `teste-${process.pid}-${Date.now()}`;
 const newTable = () => 100 + Math.floor(Math.random() * 900);
 
 async function api(method, path, body) {
   const response = await fetch(BASE + path, {
     method,
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      'cf-connecting-ip': visitor,
+    },
     body: body && JSON.stringify(body),
   });
   const text = await response.text();
@@ -123,6 +128,30 @@ test('pedidos simultâneos caem numa única comanda, com o total certo', async (
       : null;
   }, 'a comanda não somou os cinco pedidos');
   assert.equal(result.status, 'open');
+});
+
+test('fechar a conta junto com um pedido novo não perde o pedido', async () => {
+  const table = newTable();
+  const { body: first } = await order(table);
+  await eventually(() => sale(table), 'a comanda não abriu');
+  for (const status of ['preparing', 'ready']) {
+    await api('PATCH', `/kitchen/orders/${first.id}/status`, { status });
+  }
+  await eventually(
+    async () => (await sale(table)).items[0].kitchen_status === 'ready',
+    'o pedido não ficou pronto',
+  );
+
+  const [second] = await Promise.all([
+    order(table),
+    api('POST', `/sales/table/${table}/close`),
+    api('POST', `/sales/table/${table}/close`),
+  ]);
+  await eventually(
+    async () =>
+      (await sale(table))?.items.some((item) => item.order_id === second.body.id),
+    'o segundo pedido sumiu da comanda',
+  );
 });
 
 test('o servidor ignora nome e preço enviados pelo navegador', async () => {

@@ -58,6 +58,7 @@ export default function WaiterHomePage() {
   }, [loadSales]);
 
   const { connected } = useWaiterSocket({
+    onConnect: () => loadSales(),
     onSaleClosed: () => loadSales(),
     onNewSale: () => loadSales(),
     onBillRequested: (event) => {

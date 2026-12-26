@@ -33,40 +33,39 @@ export default function KitchenPage() {
   const { table, clear: clearFilter } = useTableFilter();
   const knownIds = useRef(new Set<string>());
 
-  useEffect(() => {
-    async function loadQueue() {
-      try {
-        const response = await fetch(`${API_URL}/kitchen/queue`);
-        if (!response.ok) return;
-        const data: QueueRecord[] = await response.json();
+  const loadQueue = useCallback(async () => {
+    try {
+      const response = await fetch(`${API_URL}/kitchen/queue`);
+      if (!response.ok) return;
+      const data: QueueRecord[] = await response.json();
 
-        setOrders(
-          data.map((record) => {
-            knownIds.current.add(record.orderId);
-            return {
-              orderId: record.orderId,
-              tableNumber: record.tableNumber,
-              items: record.items,
-              status: record.status,
-              createdAt: record.createdAt,
-              updatedAt: record.updatedAt,
-            };
-          })
-        );
-      } catch {
-        // backend indisponível — a fila inicial fica vazia até a próxima atualização via WebSocket
-      }
+      setOrders(
+        data.map((record) => {
+          knownIds.current.add(record.orderId);
+          return {
+            orderId: record.orderId,
+            tableNumber: record.tableNumber,
+            items: record.items,
+            status: record.status,
+            createdAt: record.createdAt,
+            updatedAt: record.updatedAt,
+          };
+        })
+      );
+    } catch {
+      // backend indisponível — a fila inicial fica vazia até a próxima atualização via WebSocket
     }
-
-    loadQueue();
   }, []);
 
   useEffect(() => {
+    loadQueue();
     const socket: Socket = io(API_URL);
 
     socket.on("connect", () => {
       setConnected(true);
       socket.emit("join:kitchen");
+      // Também vale para reconexão: busca o que chegou com a tela suspensa.
+      loadQueue();
     });
 
     socket.on("disconnect", () => setConnected(false));
@@ -102,7 +101,7 @@ export default function KitchenPage() {
     return () => {
       socket.disconnect();
     };
-  }, []);
+  }, [loadQueue]);
 
   // Conecta diretamente ao gateway do kitchen-service para refletir, em todas as
   // telas abertas, a remoção de pedidos finalizados feita por qualquer dispositivo.

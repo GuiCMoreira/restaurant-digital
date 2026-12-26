@@ -129,19 +129,20 @@ export class OrdersService
     return data as OrderRecord[];
   }
 
-  async updateStatus(orderId: string, status: string): Promise<OrderRecord> {
-    const { data, error } = await this.supabase
+  async updateStatus(
+    orderId: string,
+    status: 'preparing' | 'ready',
+  ): Promise<void> {
+    // Um evento atrasado não reabre pedido encerrado nem desfaz um "ready".
+    const { error } = await this.supabase
       .from('orders')
       .update({ status, updated_at: new Date().toISOString() })
       .eq('id', orderId)
-      .select()
-      .single();
+      .in('status', status === 'preparing' ? ['pending'] : ['pending', 'preparing']);
 
     if (error) {
       throw new Error(`Failed to update order ${orderId}: ${error.message}`);
     }
-
-    return data as OrderRecord;
   }
 
   async closeOrdersByIds(orderIds: string[]): Promise<void> {

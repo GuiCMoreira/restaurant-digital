@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import Navbar from "@/components/Navbar";
@@ -18,23 +18,27 @@ export default function MesaComandaPage({ params }: { params: { numero: string }
   const [closing, setClosing] = useState(false);
   const [closeError, setCloseError] = useState<string | null>(null);
 
-  useEffect(() => {
-    async function loadSale() {
-      try {
-        const response = await fetch(`${API_URL}/sales/table/${numero}`);
-        if (response.ok) {
-          const data = await response.json();
-          setSale(data);
-        }
-      } finally {
-        setLoading(false);
+  const loadSale = useCallback(async () => {
+    try {
+      const response = await fetch(`${API_URL}/sales/table/${numero}`);
+      if (response.ok) {
+        const data = await response.json();
+        setSale(data);
       }
+    } catch {
+      // servidor indisponível: o aviso da demo já explica
+    } finally {
+      setLoading(false);
     }
-
-    loadSale();
   }, [numero]);
 
+  useEffect(() => {
+    loadSale();
+  }, [loadSale]);
+
   const { connected } = useWaiterSocket({
+    onConnect: () => loadSale(),
+    onNewSale: () => loadSale(),
     onSaleClosed: (event) => {
       if (String(event.tableNumber) === numero) {
         router.push("/");

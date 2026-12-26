@@ -317,9 +317,9 @@ banco dividem o mesmo projeto Supabase, mas cada um só toca nas próprias tabel
 <summary><strong>Como a comanda fica certa com pedidos simultâneos</strong></summary>
 
 O RabbitMQ entrega cada mensagem *pelo menos* uma vez, e dois pedidos da mesma mesa podem chegar
-juntos. Quem garante a regra é o banco: um índice único permite só uma comanda aberta por mesa, e
-outro só um registro por pedido. O total é recalculado a partir dos itens, em vez de somado ao
-valor anterior.
+juntos, ou no instante em que o garçom fecha a conta. Quem garante a regra é o banco: as funções
+`add_order_to_sale` e `close_sale` travam a mesa enquanto trabalham, e índices únicos impedem duas
+comandas abertas ou o mesmo pedido cobrado duas vezes. O total sai sempre da soma dos itens.
 
 </details>
 

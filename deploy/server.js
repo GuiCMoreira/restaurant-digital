@@ -11,6 +11,8 @@ const path = require('node:path');
 
 const PORT = Number(process.env.PORT ?? 4310);
 const WRITES_PER_MINUTE = 60;
+// Teto geral, para a cota mensal de mensagens do plano gratuito da fila durar o mês.
+const ORDERS_PER_DAY = 1500;
 const SELF_PING_INTERVAL_MS = 10 * 60 * 1000;
 
 const services = [
@@ -46,6 +48,9 @@ function sendJson(res, status, body) {
 const writesByClient = new Map();
 setInterval(() => writesByClient.clear(), 60_000).unref();
 
+let ordersToday = 0;
+setInterval(() => (ordersToday = 0), 24 * 60 * 60 * 1000).unref();
+
 function isRateLimited(req, pathname) {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return false;
   if (isSocketPath(pathname)) return false;
@@ -53,7 +58,9 @@ function isRateLimited(req, pathname) {
   const client = req.headers['cf-connecting-ip'] ?? req.socket.remoteAddress;
   const writes = (writesByClient.get(client) ?? 0) + 1;
   writesByClient.set(client, writes);
-  return writes > WRITES_PER_MINUTE;
+  if (writes > WRITES_PER_MINUTE) return true;
+
+  return isUnder(pathname, '/orders') && ++ordersToday > ORDERS_PER_DAY;
 }
 
 async function checkService({ name, port }) {

@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { RabbitMQModule } from '@golevelup/nestjs-rabbitmq';
 import { SalesModule } from './sales/sales.module';
+import { HealthController } from './health.controller';
 
 @Module({
   imports: [
@@ -24,5 +25,6 @@ import { SalesModule } from './sales/sales.module';
     },
     SalesModule,
   ],
+  controllers: [HealthController],
 })
 export class AppModule {}

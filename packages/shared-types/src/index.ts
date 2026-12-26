@@ -54,6 +54,8 @@ export type RabbitMQQueues = {
   ORDER_CONFIRMED: 'order.confirmed'
   KITCHEN_QUEUED: 'kitchen.queued'
   KITCHEN_STATUS_UPDATED: 'kitchen.status_updated'
-  NOTIFY_TABLE: 'notify.table'
+  SALE_UPDATED: 'sale.updated'
   SALE_CLOSED: 'sale.closed'
 }
+
+export * from './menu'

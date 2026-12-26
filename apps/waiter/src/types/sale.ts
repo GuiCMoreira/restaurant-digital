@@ -6,6 +6,7 @@ export interface SaleItemRecord {
   order_id: string;
   items: OrderItem[];
   amount: number;
+  kitchen_status: "pending" | "preparing" | "ready";
   created_at: string;
 }
 

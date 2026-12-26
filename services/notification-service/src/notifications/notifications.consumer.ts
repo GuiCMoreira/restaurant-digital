@@ -7,6 +7,7 @@ import type {
   SaleUpdatedEvent,
 } from '@restaurant/shared-types';
 import { NotificationsGateway } from './notifications.gateway';
+import { retryOnceHandler } from '../queue-error-handler';
 
 @Injectable()
 export class NotificationsConsumer {
@@ -16,6 +17,7 @@ export class NotificationsConsumer {
     exchange: 'restaurant',
     routingKey: 'sale.updated',
     queue: 'notification.sale.updated',
+    errorHandler: retryOnceHandler,
   })
   handleSaleUpdated(event: SaleUpdatedEvent): void {
     this.notificationsGateway.notifyWaiter('order:new_sale', {
@@ -27,6 +29,7 @@ export class NotificationsConsumer {
     exchange: 'restaurant',
     routingKey: 'kitchen.queued',
     queue: 'notification.kitchen.queued',
+    errorHandler: retryOnceHandler,
   })
   handleKitchenQueued(event: KitchenQueuedEvent): void {
     this.notificationsGateway.notifyKitchen('order:new', event);
@@ -36,6 +39,7 @@ export class NotificationsConsumer {
     exchange: 'restaurant',
     routingKey: 'kitchen.status_updated',
     queue: 'notification.kitchen.status',
+    errorHandler: retryOnceHandler,
   })
   handleKitchenStatusUpdated(event: KitchenStatusUpdatedEvent): void {
     const { orderId, tableNumber, status } = event;
@@ -59,10 +63,9 @@ export class NotificationsConsumer {
     exchange: 'restaurant',
     routingKey: 'sale.closed',
     queue: 'notification.sale.closed',
+    errorHandler: retryOnceHandler,
   })
   handleSaleClosed(event: SaleClosedEvent): void {
-    console.log('[Notification] emitindo sale:closed para table:', event.tableNumber);
-
     this.notificationsGateway.notifyWaiter('sale:closed', event);
     this.notificationsGateway.notifyTable(
       Number(event.tableNumber),

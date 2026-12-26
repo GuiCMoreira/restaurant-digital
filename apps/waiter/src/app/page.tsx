@@ -5,14 +5,10 @@ import Navbar from "@/components/Navbar";
 import TableCard from "@/components/TableCard";
 import ConnectionStatus from "@/components/ConnectionStatus";
 import { useWaiterSocket } from "@/hooks/useWaiterSocket";
+import TableFilterBar from "@/components/TableFilterBar";
+import { useTableFilter } from "@/hooks/useTableFilter";
 import type { SaleWithItems } from "@/types/sale";
-
-const ACTIVE_ORDER_STATUSES = ["pending", "preparing"];
-
-const ORDER_SERVICE_URL =
-  process.env.NEXT_PUBLIC_ORDER_SERVICE_URL ?? "http://localhost:3001";
-const SALE_SERVICE_URL =
-  process.env.NEXT_PUBLIC_SALE_SERVICE_URL ?? "http://localhost:3003";
+import { API_URL } from "@/lib/api";
 
 function playNotificationBeep() {
   try {
@@ -37,38 +33,17 @@ function playNotificationBeep() {
   }
 }
 
-async function hasActiveKitchenOrders(tableNumber: number): Promise<boolean> {
-  try {
-    const response = await fetch(`${ORDER_SERVICE_URL}/orders/table/${tableNumber}`);
-    if (!response.ok) return false;
-    const orders: Array<{ status: string }> = await response.json();
-    return orders.some((order) => ACTIVE_ORDER_STATUSES.includes(order.status));
-  } catch {
-    return false;
-  }
-}
-
 export default function WaiterHomePage() {
   const [sales, setSales] = useState<SaleWithItems[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeKitchenTables, setActiveKitchenTables] = useState<Set<number>>(new Set());
+  const { table, clear: clearFilter } = useTableFilter();
 
   const loadSales = useCallback(async () => {
     try {
-      const response = await fetch(`${SALE_SERVICE_URL}/sales`);
+      const response = await fetch(`${API_URL}/sales`);
       if (!response.ok) return;
       const data: SaleWithItems[] = await response.json();
       setSales(data);
-
-      const activeChecks = await Promise.all(
-        data.map(async (sale) => ({
-          tableNumber: sale.table_number,
-          active: await hasActiveKitchenOrders(sale.table_number),
-        }))
-      );
-      setActiveKitchenTables(
-        new Set(activeChecks.filter((check) => check.active).map((check) => check.tableNumber))
-      );
     } catch {
       // sale-service indisponível — mantém a última lista carregada
     } finally {
@@ -85,11 +60,14 @@ export default function WaiterHomePage() {
   const { connected } = useWaiterSocket({
     onSaleClosed: () => loadSales(),
     onNewSale: () => loadSales(),
-    onBillRequested: () => {
-      playNotificationBeep();
+    onBillRequested: (event) => {
+      if (table === null || event.tableNumber === table) playNotificationBeep();
       loadSales();
     },
   });
+
+  const visibleSales =
+    table === null ? sales : sales.filter((sale) => sale.table_number === table);
 
   return (
     <div className="min-h-screen bg-linen">
@@ -100,26 +78,32 @@ export default function WaiterHomePage() {
           <div>
             <h1 className="font-serif text-3xl font-bold text-forest">Mesas ativas</h1>
             <p className="mt-1 text-sm text-muted">
-              {sales.length} {sales.length === 1 ? "mesa" : "mesas"} com comanda aberta
+              {visibleSales.length} {visibleSales.length === 1 ? "mesa" : "mesas"} com comanda aberta
             </p>
           </div>
           <ConnectionStatus connected={connected} />
         </div>
 
-        {!loading && sales.length === 0 ? (
+        <div className="mb-6">
+          <TableFilterBar table={table} onClear={clearFilter} />
+        </div>
+
+        {!loading && visibleSales.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-3 py-24 text-center">
-            <span className="text-6xl">🎉</span>
+            <span className="text-6xl">🧾</span>
             <p className="text-xl font-medium text-forest">Nenhuma mesa com comanda aberta</p>
-            <p className="text-sm text-muted">Todas as contas foram fechadas</p>
+            <p className="text-sm text-muted">A comanda abre quando o cliente faz o primeiro pedido</p>
           </div>
         ) : (
           <div className="stagger-list grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {sales.map((sale) => (
+            {visibleSales.map((sale) => (
               <TableCard
                 key={sale.id}
                 sale={sale}
                 billRequested={sale.bill_requested}
-                hasActiveOrders={activeKitchenTables.has(sale.table_number)}
+                hasActiveOrders={sale.items.some(
+                  (item) => item.kitchen_status !== "ready"
+                )}
               />
             ))}
           </div>

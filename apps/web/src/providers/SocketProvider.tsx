@@ -13,11 +13,7 @@ import { io, Socket } from "socket.io-client";
 import type { SaleClosedEvent } from "@restaurant/shared-types";
 import { useCart } from "@/hooks/useCart";
 import { useOrders, type Order } from "@/hooks/useOrders";
-
-const SALE_SERVICE_URL =
-  process.env.NEXT_PUBLIC_SALE_SERVICE_URL ?? "http://localhost:3003";
-const NOTIFICATION_SERVICE_URL =
-  process.env.NEXT_PUBLIC_NOTIFICATION_SERVICE_URL ?? "http://localhost:3004";
+import { API_URL } from "@/lib/api";
 
 interface SocketContextValue {
   orders: Order[];
@@ -48,11 +44,10 @@ export function SocketProvider({ tableNumber, children }: SocketProviderProps) {
   const socketRef = useRef<Socket | null>(null);
 
   useEffect(() => {
-    const socket: Socket = io(NOTIFICATION_SERVICE_URL);
+    const socket: Socket = io(API_URL);
     socketRef.current = socket;
 
     socket.on("connect", () => {
-      console.log("[Socket] conectado, entrando na room table:", tableNumber);
       socket.emit("join:table", { tableNumber: Number(tableNumber) });
     });
 
@@ -89,10 +84,11 @@ export function SocketProvider({ tableNumber, children }: SocketProviderProps) {
   }, [tableNumber, fetchOrders, updateOrderStatus, clearCart, router]);
 
   const requestBill = useCallback(async () => {
-    await fetch(
-      `${SALE_SERVICE_URL}/sales/table/${tableNumber}/request-bill`,
+    const response = await fetch(
+      `${API_URL}/sales/table/${tableNumber}/request-bill`,
       { method: "POST" }
     );
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
     socketRef.current?.emit("request:bill", { tableNumber: Number(tableNumber) });
   }, [tableNumber]);
 

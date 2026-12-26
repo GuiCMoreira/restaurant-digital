@@ -19,7 +19,6 @@ export class NotificationsGateway {
   ): void {
     const room = `table:${payload.tableNumber}`;
     client.join(room);
-    console.log('[Gateway] cliente entrou na room:', room);
   }
 
   @SubscribeMessage('join:kitchen')
@@ -38,7 +37,6 @@ export class NotificationsGateway {
       tableNumber: payload.tableNumber,
       requestedAt: new Date().toISOString(),
     });
-    console.log('[Gateway] bill:requested para mesa:', payload.tableNumber);
   }
 
   notifyTable(tableNumber: number, event: string, data: unknown): void {

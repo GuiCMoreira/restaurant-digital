@@ -1,10 +1,11 @@
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
   ArrayMinSize,
   IsArray,
   IsInt,
-  IsNumber,
   IsString,
+  Max,
   Min,
   ValidateNested,
 } from 'class-validator';
@@ -13,25 +14,21 @@ export class CreateOrderItemDto {
   @IsString()
   id!: string;
 
-  @IsString()
-  name!: string;
-
   @IsInt()
   @Min(1)
+  @Max(20)
   quantity!: number;
-
-  @IsNumber()
-  @Min(0)
-  price!: number;
 }
 
 export class CreateOrderDto {
   @IsInt()
   @Min(1)
+  @Max(999)
   tableNumber!: number;
 
   @IsArray()
   @ArrayMinSize(1)
+  @ArrayMaxSize(20)
   @ValidateNested({ each: true })
   @Type(() => CreateOrderItemDto)
   items!: CreateOrderItemDto[];

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { API_URL } from "@/lib/api";
 
 export type OrderStatus = "pending" | "preparing" | "ready";
 
@@ -19,9 +20,6 @@ export interface Order {
   status: OrderStatus;
   createdAt: string;
 }
-
-const ORDER_SERVICE_URL =
-  process.env.NEXT_PUBLIC_ORDER_SERVICE_URL ?? "http://localhost:3001";
 
 interface BackendOrder {
   id: string;
@@ -42,13 +40,14 @@ function mapOrder(o: BackendOrder): Order {
   };
 }
 
-export function useOrders(tableNumber: string | number) {
+export function useOrders(tableNumber?: string) {
   const [orders, setOrders] = useState<Order[]>([]);
 
   const fetchOrders = useCallback(async () => {
+    if (!tableNumber) return;
     try {
       const res = await fetch(
-        `${ORDER_SERVICE_URL}/orders/table/${tableNumber}`
+        `${API_URL}/orders/table/${tableNumber}`
       );
       if (!res.ok) return;
       const data: BackendOrder[] = await res.json();

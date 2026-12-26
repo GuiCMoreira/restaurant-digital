@@ -9,34 +9,34 @@ import type {
 import Header from "@/components/Header";
 import OrderCard from "@/components/OrderCard";
 import EmptyState from "@/components/EmptyState";
+import TableFilterBar from "@/components/TableFilterBar";
+import { useTableFilter } from "@/hooks/useTableFilter";
 import { KitchenOrder, KitchenOrderStatus } from "@/types/order";
+import { API_URL } from "@/lib/api";
 
 interface QueueRecord {
   orderId: string;
   tableNumber: number;
   items: Array<{ name: string; quantity: number }>;
   status: KitchenOrderStatus;
+  createdAt: string;
   updatedAt: string;
 }
 
 const MAX_VISIBLE_READY = 20;
-
-const KITCHEN_SERVICE_URL =
-  process.env.NEXT_PUBLIC_KITCHEN_SERVICE_URL ?? "http://localhost:3002";
-const NOTIFICATION_SERVICE_URL =
-  process.env.NEXT_PUBLIC_NOTIFICATION_SERVICE_URL ?? "http://localhost:3004";
 
 export default function KitchenPage() {
   const [orders, setOrders] = useState<KitchenOrder[]>([]);
   const [connected, setConnected] = useState(false);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [clearing, setClearing] = useState(false);
+  const { table, clear: clearFilter } = useTableFilter();
   const knownIds = useRef(new Set<string>());
 
   useEffect(() => {
     async function loadQueue() {
       try {
-        const response = await fetch(`${KITCHEN_SERVICE_URL}/kitchen/queue`);
+        const response = await fetch(`${API_URL}/kitchen/queue`);
         if (!response.ok) return;
         const data: QueueRecord[] = await response.json();
 
@@ -48,7 +48,7 @@ export default function KitchenPage() {
               tableNumber: record.tableNumber,
               items: record.items,
               status: record.status,
-              createdAt: record.updatedAt,
+              createdAt: record.createdAt,
               updatedAt: record.updatedAt,
             };
           })
@@ -62,7 +62,7 @@ export default function KitchenPage() {
   }, []);
 
   useEffect(() => {
-    const socket: Socket = io(NOTIFICATION_SERVICE_URL);
+    const socket: Socket = io(API_URL);
 
     socket.on("connect", () => {
       setConnected(true);
@@ -107,26 +107,13 @@ export default function KitchenPage() {
   // Conecta diretamente ao gateway do kitchen-service para refletir, em todas as
   // telas abertas, a remoção de pedidos finalizados feita por qualquer dispositivo.
   useEffect(() => {
-    const queueSocket: Socket = io(`${KITCHEN_SERVICE_URL}/kitchen`);
+    const queueSocket: Socket = io(`${API_URL}/kitchen`, {
+      path: "/kitchen/socket.io",
+    });
 
     queueSocket.on("queue:updated", (queue: QueueRecord[]) => {
-      setOrders((current) => {
-        const previousById = new Map(current.map((order) => [order.orderId, order]));
-
-        return queue.map((record) => {
-          knownIds.current.add(record.orderId);
-          const previous = previousById.get(record.orderId);
-
-          return {
-            orderId: record.orderId,
-            tableNumber: record.tableNumber,
-            items: record.items,
-            status: record.status,
-            createdAt: previous?.createdAt ?? record.updatedAt,
-            updatedAt: record.updatedAt,
-          };
-        });
-      });
+      queue.forEach((record) => knownIds.current.add(record.orderId));
+      setOrders(queue);
     });
 
     return () => {
@@ -137,16 +124,19 @@ export default function KitchenPage() {
   const updateStatus = useCallback(async (orderId: string, status: "preparing" | "ready") => {
     setUpdatingId(orderId);
     try {
-      await fetch(`${KITCHEN_SERVICE_URL}/kitchen/orders/${orderId}/status`, {
+      const response = await fetch(`${API_URL}/kitchen/orders/${orderId}/status`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status }),
       });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
       setOrders((current) =>
         current.map((order) =>
           order.orderId === orderId ? { ...order, status, updatedAt: new Date().toISOString() } : order
         )
       );
+    } catch {
+      window.alert("Não foi possível atualizar o pedido. Tente novamente.");
     } finally {
       setUpdatingId(null);
     }
@@ -161,15 +151,18 @@ export default function KitchenPage() {
     [updateStatus]
   );
 
-  const received = orders
+  const visibleOrders =
+    table === null ? orders : orders.filter((order) => order.tableNumber === table);
+
+  const received = visibleOrders
     .filter((order) => order.status === "pending")
     .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
 
-  const preparing = orders
+  const preparing = visibleOrders
     .filter((order) => order.status === "preparing")
     .sort((a, b) => new Date(a.updatedAt).getTime() - new Date(b.updatedAt).getTime());
 
-  const ready = orders
+  const ready = visibleOrders
     .filter((order) => order.status === "ready")
     .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
 
@@ -183,14 +176,21 @@ export default function KitchenPage() {
 
     setClearing(true);
     try {
-      await fetch(`${KITCHEN_SERVICE_URL}/kitchen/queue/finished`, {
+      const query = table === null ? "" : `?table=${table}`;
+      const response = await fetch(`${API_URL}/kitchen/queue/finished${query}`, {
         method: "DELETE",
       });
-      setOrders((current) => current.filter((order) => order.status !== "ready"));
+      if (!response.ok) return;
+      setOrders((current) =>
+        current.filter(
+          (order) =>
+            order.status !== "ready" || (table !== null && order.tableNumber !== table)
+        )
+      );
     } finally {
       setClearing(false);
     }
-  }, [ready.length]);
+  }, [ready.length, table]);
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-forest">
@@ -201,7 +201,11 @@ export default function KitchenPage() {
         readyCount={ready.length}
       />
 
-      <main className="stagger-list grid flex-1 grid-cols-1 gap-4 overflow-hidden px-6 py-6 md:grid-cols-3">
+      <div className="px-6 pt-4">
+        <TableFilterBar table={table} onClear={clearFilter} />
+      </div>
+
+      <main className="stagger-list grid flex-1 grid-cols-1 gap-4 overflow-y-auto px-6 py-6 md:grid-cols-3 md:overflow-hidden">
         <section
           className="animate-fade-in flex flex-col overflow-hidden rounded-xl p-4"
           style={{ backgroundColor: "#FEF9C3" }}

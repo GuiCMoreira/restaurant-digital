@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  fluxo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: cp .env.example .env
+      - run: docker compose up -d --wait rabbitmq postgres && docker compose up -d
+      - run: npm ci && npm run build
+      - run: |
+          npm run start:local > servidor.log 2>&1 &
+          npm test
+      - if: failure()
+        run: tail -n 100 servidor.log
+
+  apps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        app: [web, kitchen, waiter]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm ci --prefix packages/shared-types && npm run build --prefix packages/shared-types
+      - run: npm ci && npm run lint && npm run build
+        working-directory: apps/${{ matrix.app }}

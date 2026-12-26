@@ -13,7 +13,7 @@ export default function Navbar() {
   const tableNumber = match?.[1];
 
   const { totalItems } = useCart(tableNumber ?? "0");
-  const { orders } = useOrders(tableNumber ?? "0");
+  const { orders } = useOrders(tableNumber);
 
   if (!tableNumber) {
     return (

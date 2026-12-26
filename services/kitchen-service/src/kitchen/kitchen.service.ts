@@ -1,6 +1,11 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  OnApplicationBootstrap,
+  OnApplicationShutdown,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import Redis from 'ioredis';
+import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import type { KitchenQueuedEvent } from '@restaurant/shared-types';
 
 export interface KitchenOrderRecord {
@@ -8,95 +13,143 @@ export interface KitchenOrderRecord {
   tableNumber: number;
   items: Array<{ name: string; quantity: number }>;
   status: 'pending' | 'preparing' | 'ready';
+  createdAt: string;
   updatedAt: string;
 }
 
-const QUEUE_KEY = 'kitchen:queue';
-const orderKey = (orderId: string) => `kitchen:order:${orderId}`;
+interface KitchenOrderRow {
+  order_id: string;
+  table_number: number;
+  items: KitchenOrderRecord['items'];
+  status: KitchenOrderRecord['status'];
+  created_at: string;
+  updated_at: string;
+}
 
+const DEMO_RETENTION_MS = 24 * 60 * 60 * 1000;
+const CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
+
+const toRecord = (row: KitchenOrderRow): KitchenOrderRecord => ({
+  orderId: row.order_id,
+  tableNumber: row.table_number,
+  items: row.items,
+  status: row.status,
+  createdAt: row.created_at,
+  updatedAt: row.updated_at,
+});
+
+// Tabela em database/schema.sql
 @Injectable()
-export class KitchenService {
-  private readonly redis: Redis;
+export class KitchenService
+  implements OnApplicationBootstrap, OnApplicationShutdown
+{
+  private readonly supabase: SupabaseClient;
+  private cleanupTimer?: NodeJS.Timeout;
 
   constructor(private readonly configService: ConfigService) {
-    this.redis = new Redis(
-      this.configService.get<string>('REDIS_URL') ?? 'redis://localhost:6379',
+    this.supabase = createClient(
+      this.configService.get<string>('SUPABASE_URL') ?? '',
+      this.configService.get<string>('SUPABASE_KEY') ?? '',
     );
   }
 
-  async addToQueue(event: KitchenQueuedEvent): Promise<KitchenOrderRecord> {
-    const order: KitchenOrderRecord = {
-      orderId: event.orderId,
-      tableNumber: event.tableNumber,
-      items: event.items,
-      status: 'pending',
-      updatedAt: new Date().toISOString(),
-    };
+  /** A demo é pública: o que tem mais de 24 horas é apagado. */
+  onApplicationBootstrap(): void {
+    const run = () =>
+      this.deleteOlderThan(DEMO_RETENTION_MS).catch((error: Error) =>
+        console.error('[Limpeza]', error.message),
+      );
+    void run();
+    this.cleanupTimer = setInterval(run, CLEANUP_INTERVAL_MS);
+  }
 
-    await this.redis.lpush(QUEUE_KEY, event.orderId);
-    await this.redis.set(orderKey(event.orderId), JSON.stringify(order));
+  onApplicationShutdown(): void {
+    clearInterval(this.cleanupTimer);
+  }
 
-    return order;
+  async isDatabaseUp(): Promise<boolean> {
+    const { error } = await this.supabase.from('kitchen_orders').select('order_id').limit(1);
+    return !error;
+  }
+
+  private async deleteOlderThan(ageMs: number): Promise<void> {
+    const { error } = await this.supabase
+      .from('kitchen_orders')
+      .delete()
+      .lt('created_at', new Date(Date.now() - ageMs).toISOString());
+
+    if (error) {
+      throw new Error(`Failed to clean up kitchen_orders: ${error.message}`);
+    }
+  }
+
+  async addToQueue(event: KitchenQueuedEvent): Promise<void> {
+    // Mensagem reentregue pela fila não pode devolver o pedido para "pending".
+    const { error } = await this.supabase.from('kitchen_orders').upsert(
+      {
+        order_id: event.orderId,
+        table_number: event.tableNumber,
+        items: event.items,
+      },
+      { onConflict: 'order_id', ignoreDuplicates: true },
+    );
+
+    if (error) {
+      throw new Error(`Failed to queue order ${event.orderId}: ${error.message}`);
+    }
   }
 
   async getQueue(): Promise<KitchenOrderRecord[]> {
-    const orderIds = await this.redis.lrange(QUEUE_KEY, 0, -1);
-    if (orderIds.length === 0) {
-      return [];
+    const { data, error } = await this.supabase
+      .from('kitchen_orders')
+      .select('*')
+      .order('created_at');
+
+    if (error) {
+      throw new Error(`Failed to fetch kitchen queue: ${error.message}`);
     }
 
-    const rawOrders = await this.redis.mget(...orderIds.map(orderKey));
-
-    return rawOrders
-      .filter((raw): raw is string => raw !== null)
-      .map((raw) => JSON.parse(raw) as KitchenOrderRecord);
+    return (data as KitchenOrderRow[]).map(toRecord);
   }
 
   async updateStatus(
     orderId: string,
-    status: 'pending' | 'preparing' | 'ready',
+    status: 'preparing' | 'ready',
   ): Promise<KitchenOrderRecord> {
-    const raw = await this.redis.get(orderKey(orderId));
-    if (!raw) {
+    const { data, error } = await this.supabase
+      .from('kitchen_orders')
+      .update({ status, updated_at: new Date().toISOString() })
+      .eq('order_id', orderId)
+      .select()
+      .maybeSingle();
+
+    if (error) {
+      throw new Error(`Failed to update order ${orderId}: ${error.message}`);
+    }
+    if (!data) {
       throw new NotFoundException(
         `Order ${orderId} not found in kitchen queue`,
       );
     }
 
-    const order = JSON.parse(raw) as KitchenOrderRecord;
-    order.status = status;
-    order.updatedAt = new Date().toISOString();
-
-    await this.redis.set(orderKey(orderId), JSON.stringify(order));
-
-    return order;
+    return toRecord(data as KitchenOrderRow);
   }
 
-  async removeFromQueue(orderId: string): Promise<void> {
-    await this.redis.lrem(QUEUE_KEY, 0, orderId);
-    await this.redis.del(orderKey(orderId));
-  }
-
-  async clearFinished(): Promise<number> {
-    const orderIds = await this.redis.lrange(QUEUE_KEY, 0, -1);
-    if (orderIds.length === 0) {
-      return 0;
+  async clearFinished(tableNumber?: number): Promise<number> {
+    let query = this.supabase
+      .from('kitchen_orders')
+      .delete()
+      .eq('status', 'ready');
+    if (tableNumber !== undefined) {
+      query = query.eq('table_number', tableNumber);
     }
 
-    const rawOrders = await this.redis.mget(...orderIds.map(orderKey));
+    const { data, error } = await query.select('order_id');
 
-    let cleared = 0;
-    for (let i = 0; i < orderIds.length; i++) {
-      const raw = rawOrders[i];
-      if (!raw) continue;
-
-      const order = JSON.parse(raw) as KitchenOrderRecord;
-      if (order.status === 'ready') {
-        await this.removeFromQueue(orderIds[i]);
-        cleared += 1;
-      }
+    if (error) {
+      throw new Error(`Failed to clear finished orders: ${error.message}`);
     }
 
-    return cleared;
+    return data.length;
   }
 }

@@ -64,9 +64,12 @@ const clientOf = (req) =>
 const isWrite = (req, pathname) =>
   !['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !isSocketPath(pathname);
 
-function countAccepted(client) {
-  acceptedToday += 1;
-  acceptedByClient.set(client, (acceptedByClient.get(client) ?? 0) + 1);
+function addToQuota(client, amount) {
+  acceptedToday = Math.max(0, acceptedToday + amount);
+  acceptedByClient.set(
+    client,
+    Math.max(0, (acceptedByClient.get(client) ?? 0) + amount),
+  );
 }
 
 function isRateLimited(req, pathname) {
@@ -119,6 +122,10 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 429, { message: 'Muitas ações em pouco tempo' });
   }
 
+  // Reserva antes de encaminhar: fechar a conexão no meio não escapa da contagem.
+  const write = isWrite(req, pathname);
+  if (write) addToQuota(clientOf(req), 1);
+
   const proxied = http.request(
     {
       host: '127.0.0.1',
@@ -128,9 +135,8 @@ const server = http.createServer(async (req, res) => {
       headers: req.headers,
     },
     (response) => {
-      if (response.statusCode < 300 && isWrite(req, pathname)) {
-        countAccepted(clientOf(req));
-      }
+      const rejected = response.statusCode >= 400 && response.statusCode < 500;
+      if (write && rejected) addToQuota(clientOf(req), -1);
       res.writeHead(response.statusCode, response.headers);
       response.pipe(res);
     },

@@ -34,7 +34,7 @@ export default function CarrinhoPage({ params }: { params: { numero: string } })
     return (
       <main className="mx-auto max-w-2xl px-4 pb-8 pt-6 text-center">
         <p className="mt-16 text-muted">
-          Conta já solicitada — não é possível fazer novos pedidos.
+          Conta já solicitada: não é possível fazer novos pedidos.
         </p>
       </main>
     );

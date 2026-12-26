@@ -29,7 +29,7 @@ function playNotificationBeep() {
     oscillator.start();
     oscillator.stop(context.currentTime + 0.3);
   } catch {
-    // Web Audio API indisponível — ignora o som
+    // Web Audio API indisponível: ignora o som
   }
 }
 
@@ -45,7 +45,7 @@ export default function WaiterHomePage() {
       const data: SaleWithItems[] = await response.json();
       setSales(data);
     } catch {
-      // sale-service indisponível — mantém a última lista carregada
+      // sale-service indisponível: mantém a última lista carregada
     } finally {
       setLoading(false);
     }

@@ -53,7 +53,7 @@ export function useOrders(tableNumber?: string) {
       const data: BackendOrder[] = await res.json();
       setOrders(data.map(mapOrder));
     } catch {
-      // service unavailable — keep current state
+      // service unavailable: keep current state
     }
   }, [tableNumber]);
 

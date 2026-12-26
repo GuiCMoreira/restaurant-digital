@@ -6,7 +6,7 @@ import ServerStatus from "@/components/ServerStatus";
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 
 export const metadata: Metadata = {
-  title: "RestaurantOS — Cozinha",
+  title: "RestaurantOS | Cozinha",
   description: "Painel da cozinha em tempo real",
 };
 

@@ -4,8 +4,8 @@
 
 **Cardápio digital e gestão de pedidos para restaurante, em microsserviços que conversam por filas.**
 
-O cliente pede pela mesa, a cozinha recebe na hora e o garçom fecha a conta, três apps, quatro
-serviços, e o pedido anda entre eles por eventos, não por chamadas diretas.
+O cliente pede pela mesa, a cozinha recebe na hora e o garçom fecha a conta. São três apps e quatro
+serviços, e o pedido passa de um serviço ao outro por eventos.
 
 ![Next.js](https://img.shields.io/badge/Next.js-14-000000?logo=nextdotjs&logoColor=white)
 ![NestJS](https://img.shields.io/badge/NestJS-10-E0234E?logo=nestjs&logoColor=white)
@@ -45,14 +45,14 @@ escolhe; a cozinha, que prepara; e o garçom, que cobra. O Restaurant Digital d�
 app e faz o pedido atravessar os três em tempo real: o cliente vê o prato sair da cozinha e o
 garçom vê a mesa pedir a conta sem ninguém precisar ir até o balcão.
 
-O projeto é um estudo de arquitetura orientada a eventos: cada serviço tem o seu banco, nenhum lê
-o banco do outro, e o pedido avança por mensagens publicadas no RabbitMQ.
+O projeto é um estudo de arquitetura orientada a eventos: cada serviço é dono das próprias tabelas,
+nenhum lê a tabela do outro, e o pedido avança por mensagens publicadas no RabbitMQ.
 
 **O que dá para fazer:**
 
 |                              |                                                                                  |
 | ---------------------------- | -------------------------------------------------------------------------------- |
-| 📱 **Pedir pela mesa**       | Cada mesa tem a sua URL (`/mesa/4`). Cardápio por categoria, carrinho e envio    |
+| 📱 **Pedir pela mesa**       | Cada mesa tem a sua URL (`/mesa/412`). Cardápio por categoria, carrinho e envio    |
 | ⏱️ **Acompanhar o pedido**   | O status muda sozinho de *recebido* para *em preparo* e *pronto*, via WebSocket  |
 | 👨‍🍳 **Organizar a cozinha** | Quadro em três colunas, com tempo desde a chegada e ação de um clique por pedido |
 | 🙋 **Chamar o garçom**       | O cliente pede a conta pelo app; o card da mesa acende no painel do garçom       |
@@ -70,6 +70,11 @@ depois de 24 horas.
 ---
 
 ## Telas
+
+<p align="center">
+  <img src="docs/screenshots/00-inicio.png" width="820" alt="Página inicial da demo com a mesa do visitante e os três passos">
+  <br><em>A página inicial separa uma mesa para cada visitante</em>
+</p>
 
 <table>
 <tr>
@@ -89,13 +94,13 @@ depois de 24 horas.
 </td>
 <td width="50%">
 <img src="docs/screenshots/05-garcom.png" alt="Painel do garçom com mesas abertas e uma pedindo a conta">
-<p align="center"><em>Painel do garçom: a mesa 7 pediu a conta</em></p>
+<p align="center"><em>Painel do garçom: a mesa 731 pediu a conta</em></p>
 </td>
 </tr>
 <tr>
 <td width="50%">
 <img src="docs/screenshots/06-comanda.png" alt="Comanda da mesa com itens consumidos e botão Fechar conta">
-<p align="center"><em>Comanda da mesa, pronta para fechar</em></p>
+<p align="center"><em>Comanda da mesa, com o total e o botão de fechar</em></p>
 </td>
 <td width="50%">
 <img src="docs/screenshots/03-cozinha.png" alt="Quadro da cozinha">
@@ -128,10 +133,10 @@ flowchart LR
     end
 
     subgraph Servicos["Serviços · NestJS"]
-        ORD["order-service<br/><small>:3001</small>"]
-        KS["kitchen-service<br/><small>:3002</small>"]
-        SAL["sale-service<br/><small>:3003</small>"]
-        NOT["notification-service<br/><small>:3004</small>"]
+        ORD["order-service<br/><small>pedidos</small>"]
+        KS["kitchen-service<br/><small>cozinha</small>"]
+        SAL["sale-service<br/><small>comandas</small>"]
+        NOT["notification-service<br/><small>avisos</small>"]
     end
 
     MQ{{"RabbitMQ<br/><small>exchange 'restaurant'</small>"}}
@@ -183,7 +188,7 @@ todos os serviços importam de lá. Nenhum serviço redefine o formato do evento
 | `sale.closed`            | sale-service    | notification-service, order-service            | Pedidos da mesa são encerrados; a mesa é liberada   |
 
 Cada consumidor tem a sua própria fila ligada ao exchange (`kitchen.order.confirmed`,
-`sale.order.confirmed`, …). É isso que permite que o mesmo `order.confirmed` chegue à cozinha e à
+`sale.order.confirmed` e assim por diante). É isso que permite que o mesmo `order.confirmed` chegue à cozinha e à
 comanda sem que o order-service saiba que nenhum dos dois existe.
 
 ---
@@ -193,7 +198,7 @@ comanda sem que o order-service saiba que nenhum dos dois existe.
 ```mermaid
 sequenceDiagram
     autonumber
-    actor C as Cliente (mesa 4)
+    actor C as Cliente (mesa 412)
     participant O as order-service
     participant Q as RabbitMQ
     participant K as kitchen-service
@@ -210,7 +215,7 @@ sequenceDiagram
         Q->>N: kitchen.queued
         N-->>Co: order:new
     and
-        Q->>S: soma na comanda da mesa 4
+        Q->>S: soma na comanda da mesa 412
         S->>Q: sale.updated
         Q->>N: sale.updated
         N-->>G: order:new_sale
@@ -218,22 +223,22 @@ sequenceDiagram
     Co->>K: PATCH status = preparing
     K->>Q: kitchen.status_updated
     Q->>N: kitchen.status_updated
-    N-->>C: order:preparing (room table:4)
+    N-->>C: order:preparing (room table:412)
     Q->>O: kitchen.status_updated
     Q->>S: kitchen.status_updated
     C->>N: request:bill
     N-->>G: bill:requested
-    G->>S: POST /sales/table/4/close
+    G->>S: POST /sales/table/412/close
     S->>Q: sale.closed
     Q->>O: sale.closed (encerra os pedidos)
     Q->>N: sale.closed
     N-->>C: sale:closed
 ```
 
-O WebSocket usa *rooms* do Socket.IO: o cliente entra em `table:4`, a cozinha em `kitchen` e o
-garçom em `waiter`. Assim o "seu pedido está pronto" vai só para a mesa certa, e não para todas
-as telas abertas. A tela da cozinha abre ainda uma segunda conexão, direto no kitchen-service, que
-manda a fila inteira a cada mudança, assim ela nunca fica dessincronizada com o banco.
+O WebSocket usa *rooms* do Socket.IO: o cliente entra em `table:412`, a cozinha em `kitchen` e o
+garçom em `waiter`. Assim o "seu pedido está pronto" chega só à mesa certa. A tela da cozinha abre
+ainda uma segunda conexão, direto no kitchen-service, que manda a fila inteira a cada mudança e a
+mantém igual ao banco.
 
 ---
 
@@ -272,8 +277,9 @@ npm test
 ```
 
 Os testes percorrem o sistema pela porta pública, com fila, banco e WebSocket de verdade: o pedido
-da mesa até a conta fechada, cinco pedidos simultâneos na mesma mesa, preço adulterado e entradas
-inválidas. Rodam no GitHub Actions a cada pull request.
+da mesa até a conta fechada, cinco pedidos simultâneos na mesma mesa, um pedido que chega durante o
+fechamento, preço adulterado e requisições inválidas. Rodam no GitHub Actions a cada pull request e
+também contra a produção: `BASE_URL=https://restaurant-digital.onrender.com npm test`.
 
 ---
 
@@ -285,7 +291,7 @@ inválidas. Rodam no GitHub Actions a cada pull request.
 Se o order-service chamasse a cozinha e a comanda por HTTP, ele precisaria saber que as duas
 existem, esperar as duas responderem e decidir o que fazer quando uma delas estivesse fora do ar.
 Publicando `order.confirmed` num exchange, ele só anuncia o fato. Quem tiver interesse se inscreve.
-Adicionar um quarto consumidor, um serviço de estoque, por exemplo, não muda uma linha do
+Um serviço de estoque, por exemplo, poderia consumir o mesmo evento sem mudar uma linha do
 order-service. E se a cozinha cair por um minuto, as mensagens esperam na fila dela em vez de se
 perderem.
 
@@ -300,7 +306,7 @@ cerca de 2.900. [`deploy/server.js`](deploy/server.js) sobe os quatro no mesmo p
 como uma aplicação Nest separada, com a própria porta interna, e distribui as chamadas por caminho.
 
 O código não sabe disso. Os serviços continuam conversando só pela fila, e cada um ainda roda
-sozinho com `npm run start:dev`. Separar de novo é mudança de hospedagem, não de arquitetura.
+sozinho com `npm run start:dev`. Para separá-los de novo, basta mudar a hospedagem.
 
 </details>
 
@@ -335,11 +341,11 @@ chegaria à cozinha. Quando o RabbitMQ volta, os serviços reconectam sozinhos. 
 <details>
 <summary><strong>Por que um serviço só para notificação</strong></summary>
 
-Os três frontends precisam de tempo real, mas nenhum serviço de domínio deveria saber quantas
-telas estão abertas. O notification-service é o único que conhece WebSocket: consome eventos e
-decide quem recebe o quê pelas *rooms* do Socket.IO. Os outros serviços continuam só publicando
-fatos. Ele também não tem banco, se cair, nada se perde, as telas só deixam de atualizar
-sozinhas até ele voltar.
+Os três frontends precisam de tempo real, e os serviços de pedido e de comanda não deveriam saber
+quantas telas estão abertas. O notification-service consome os eventos e decide quem recebe o quê
+pelas *rooms* do Socket.IO. A exceção é a cozinha, que tem um WebSocket próprio para mandar a fila
+inteira à tela dela. O notification-service não tem banco: se ele cair, nenhum dado se perde, e as
+telas voltam a atualizar quando ele voltar.
 
 </details>
 
@@ -358,7 +364,7 @@ dois.
 <summary><strong>O que eu faria diferente</strong></summary>
 
 **Mais testes.** Os que existem cobrem o fluxo de ponta a ponta. Faltam testes de contrato por
-evento, que diriam qual serviço quebrou, e não só que algo quebrou.
+evento, que apontariam qual serviço quebrou.
 
 **Autenticação.** Qualquer pessoa pode agir como cozinha ou garçom. Numa demo isso é o objetivo;
 num restaurante, cada papel precisaria de login.

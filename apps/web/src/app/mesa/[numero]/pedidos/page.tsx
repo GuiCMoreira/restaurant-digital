@@ -58,11 +58,11 @@ export default function PedidosPage({ params }: { params: { numero: string } }) 
 
   return (
     <main className="mx-auto max-w-2xl px-4 pb-8 pt-6">
-      <h1 className="mb-6 font-serif text-2xl text-forest">Seus pedidos — Mesa {numero}</h1>
+      <h1 className="mb-6 font-serif text-2xl text-forest">Pedidos da mesa {numero}</h1>
 
       {showNotice && (
         <div className="mb-4 flex items-center justify-between gap-3 rounded-lg bg-spice px-4 py-3 text-sm font-medium text-linen">
-          <span>Conta já solicitada — não é possível fazer novos pedidos</span>
+          <span>Conta já solicitada: não é possível fazer novos pedidos</span>
           <button type="button" onClick={() => setShowNotice(false)} aria-label="Fechar aviso">
             ✕
           </button>

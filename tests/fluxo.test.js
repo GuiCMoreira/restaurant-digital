@@ -2,6 +2,7 @@
 // Precisa da infraestrutura e do servidor no ar (veja o README).
 const { test, before } = require('node:test');
 const assert = require('node:assert/strict');
+const net = require('node:net');
 const { io } = require('socket.io-client');
 
 const BASE = process.env.BASE_URL ?? 'http://localhost:4310';
@@ -146,4 +147,24 @@ test('entradas inválidas são recusadas', async () => {
     }),
   ];
   for (const { status } of await Promise.all(invalid)) assert.equal(status, 400);
+});
+
+test('requisições malformadas não derrubam o servidor', { skip: BASE.startsWith('https') }, async () => {
+  const { hostname, port } = new URL(BASE);
+  const send = (text) =>
+    new Promise((resolve) => {
+      const socket = net.connect(Number(port), hostname, () => socket.write(text));
+      const finish = () => {
+        socket.destroy();
+        resolve();
+      };
+      socket.on('data', finish).on('close', finish).on('error', finish);
+    });
+
+  const upgrade = 'Host: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n';
+  await send('GET http://[ HTTP/1.1\r\nHost: x\r\n\r\n');
+  await send(`GET http://[ HTTP/1.1\r\n${upgrade}`);
+  await send(`POST /orders HTTP/1.1\r\n${upgrade}`);
+
+  assert.equal((await fetch(`${BASE}/health`)).status, 200);
 });

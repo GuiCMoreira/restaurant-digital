@@ -20,12 +20,20 @@ const services = [
   { name: 'notification', port: 4314, prefix: '/socket.io' },
 ];
 
-function findService(url) {
-  const { pathname } = new URL(url, 'http://localhost');
-  return services.find(
-    ({ prefix }) => pathname === prefix || pathname.startsWith(`${prefix}/`),
-  );
+const isUnder = (pathname, prefix) =>
+  pathname === prefix || pathname.startsWith(`${prefix}/`);
+
+const isSocketPath = (pathname) =>
+  ['/socket.io', '/kitchen/socket.io'].some((path) => isUnder(pathname, path));
+
+/** Uma URL malformada devolve null em vez de derrubar o processo. */
+function parsePathname(url) {
+  if (!URL.canParse(url, 'http://localhost')) return null;
+  return new URL(url, 'http://localhost').pathname;
 }
+
+const findService = (pathname) =>
+  services.find(({ prefix }) => isUnder(pathname, prefix));
 
 function sendJson(res, status, body) {
   res.writeHead(status, {
@@ -38,12 +46,11 @@ function sendJson(res, status, body) {
 const writesByClient = new Map();
 setInterval(() => writesByClient.clear(), 60_000).unref();
 
-function isRateLimited(req) {
+function isRateLimited(req, pathname) {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return false;
-  if (req.url.includes('/socket.io')) return false;
-  const client =
-    req.headers['x-forwarded-for']?.split(',')[0].trim() ??
-    req.socket.remoteAddress;
+  if (isSocketPath(pathname)) return false;
+  // Preenchido pela borda do Render. O x-forwarded-for pode ser escrito pelo visitante.
+  const client = req.headers['cf-connecting-ip'] ?? req.socket.remoteAddress;
   const writes = (writesByClient.get(client) ?? 0) + 1;
   writesByClient.set(client, writes);
   return writes > WRITES_PER_MINUTE;
@@ -77,9 +84,12 @@ const server = http.createServer(async (req, res) => {
     });
   }
 
-  const service = findService(req.url);
+  const pathname = parsePathname(req.url);
+  if (pathname === null) return sendJson(res, 400, { message: 'URL inválida' });
+
+  const service = findService(pathname);
   if (!service) return sendJson(res, 404, { message: 'Rota não encontrada' });
-  if (isRateLimited(req)) {
+  if (isRateLimited(req, pathname)) {
     return sendJson(res, 429, { message: 'Muitas ações em pouco tempo' });
   }
 
@@ -105,8 +115,16 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.on('upgrade', (req, socket, head) => {
-  const service = findService(req.url);
-  if (!service) return socket.destroy();
+  const pathname = parsePathname(req.url);
+  const isWebSocket =
+    req.method === 'GET' &&
+    req.headers.upgrade?.toLowerCase() === 'websocket' &&
+    pathname !== null &&
+    isSocketPath(pathname);
+  if (!isWebSocket) return socket.destroy();
+
+  // O socket da cozinha fica dentro de /kitchen; o outro é do notification-service.
+  const service = findService(pathname);
 
   const upstream = net.connect(service.port, '127.0.0.1', () => {
     const headers = [];

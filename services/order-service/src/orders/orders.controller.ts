@@ -6,8 +6,8 @@ import {
   HttpStatus,
   Param,
   ParseIntPipe,
-  Patch,
   Post,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { OrdersPublisher } from './orders.publisher';
@@ -23,6 +23,10 @@ export class OrdersController {
   @Post()
   @HttpCode(HttpStatus.CREATED)
   async create(@Body() createOrderDto: CreateOrderDto) {
+    if (!this.ordersPublisher.isConnected()) {
+      throw new ServiceUnavailableException('Fila de mensagens indisponível');
+    }
+
     const order = await this.ordersService.createOrder(createOrderDto);
 
     await this.ordersPublisher.publishOrderCreated(order);
@@ -34,13 +38,5 @@ export class OrdersController {
   @Get('table/:tableNumber')
   async findByTable(@Param('tableNumber', ParseIntPipe) tableNumber: number) {
     return this.ordersService.findActiveByTable(tableNumber);
-  }
-
-  @Patch(':orderId/status')
-  async updateStatus(
-    @Param('orderId') orderId: string,
-    @Body('status') status: string,
-  ) {
-    return this.ordersService.updateStatus(orderId, status);
   }
 }

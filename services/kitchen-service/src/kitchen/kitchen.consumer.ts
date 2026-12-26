@@ -7,6 +7,7 @@ import type {
 import { KitchenGateway } from './kitchen.gateway';
 import { KitchenPublisher } from './kitchen.publisher';
 import { KitchenService } from './kitchen.service';
+import { retryOnceHandler } from '../queue-error-handler';
 
 @Injectable()
 export class KitchenConsumer {
@@ -20,6 +21,7 @@ export class KitchenConsumer {
     exchange: 'restaurant',
     routingKey: 'order.confirmed',
     queue: 'kitchen.order.confirmed',
+    errorHandler: retryOnceHandler,
   })
   async handleOrderConfirmed(event: OrderConfirmedEvent): Promise<void> {
     const kitchenQueuedEvent: KitchenQueuedEvent = {

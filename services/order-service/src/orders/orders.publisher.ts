@@ -1,4 +1,8 @@
-import { Injectable } from '@nestjs/common';
+import {
+  Injectable,
+  OnApplicationBootstrap,
+  OnApplicationShutdown,
+} from '@nestjs/common';
 import { AmqpConnection } from '@golevelup/nestjs-rabbitmq';
 import type {
   OrderConfirmedEvent,
@@ -8,10 +12,33 @@ import { OrderRecord } from './orders.service';
 
 const RESTAURANT_EXCHANGE = 'restaurant';
 const ESTIMATED_PREPARATION_TIME_MINUTES = 15;
+const HEARTBEAT_INTERVAL_MS = 60 * 60 * 1000;
 
 @Injectable()
-export class OrdersPublisher {
+export class OrdersPublisher
+  implements OnApplicationBootstrap, OnApplicationShutdown
+{
+  private heartbeatTimer?: NodeJS.Timeout;
+
   constructor(private readonly amqpConnection: AmqpConnection) {}
+
+  /** O plano gratuito do CloudAMQP apaga instâncias sem nenhuma mensagem por dois meses. */
+  onApplicationBootstrap(): void {
+    this.heartbeatTimer = setInterval(() => {
+      if (!this.isConnected()) return;
+      this.amqpConnection
+        .publish(RESTAURANT_EXCHANGE, 'system.heartbeat', {})
+        .catch((error: Error) => console.error('[Fila]', error.message));
+    }, HEARTBEAT_INTERVAL_MS);
+  }
+
+  onApplicationShutdown(): void {
+    clearInterval(this.heartbeatTimer);
+  }
+
+  isConnected(): boolean {
+    return this.amqpConnection.connected;
+  }
 
   async publishOrderCreated(order: OrderRecord): Promise<void> {
     const event: OrderCreatedEvent = {

@@ -1,0 +1,16 @@
+{
+  "name": "restaurant-digital",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "bash deploy/build.sh",
+    "start": "node deploy/server.js",
+    "start:local": "node --env-file=.env deploy/server.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "devDependencies": {
+    "socket.io-client": "^4.8.4"
+  }
+}

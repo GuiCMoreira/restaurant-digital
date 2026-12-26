@@ -5,9 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import type { OrderStatus } from "@/hooks/useOrders";
 import { useSocketContext } from "@/providers/SocketProvider";
 import { formatCurrency, formatOrderTime } from "@/lib/utils";
-
-const SALE_SERVICE_URL =
-  process.env.NEXT_PUBLIC_SALE_SERVICE_URL ?? "http://localhost:3003";
+import { API_URL } from "@/lib/api";
 
 const STATUS_LABEL: Record<OrderStatus, string> = {
   pending: "Pendente",
@@ -35,7 +33,7 @@ export default function PedidosPage({ params }: { params: { numero: string } }) 
   }, [searchParams, numero, router]);
 
   useEffect(() => {
-    fetch(`${SALE_SERVICE_URL}/sales/table/${numero}`)
+    fetch(`${API_URL}/sales/table/${numero}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((sale) => {
         if (sale?.bill_requested) setBillRequested(true);
@@ -46,8 +44,12 @@ export default function PedidosPage({ params }: { params: { numero: string } }) 
   const allReady = orders.length > 0 && orders.every((order) => order.status === "ready");
 
   async function handleRequestBill() {
-    await requestBill();
-    setBillRequested(true);
+    try {
+      await requestBill();
+      setBillRequested(true);
+    } catch {
+      window.alert("Não foi possível chamar o garçom. Tente novamente.");
+    }
   }
 
   const sortedOrders = [...orders].sort(

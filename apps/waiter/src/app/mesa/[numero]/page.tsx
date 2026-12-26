@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import Navbar from "@/components/Navbar";
@@ -8,9 +8,7 @@ import SaleDetail from "@/components/SaleDetail";
 import ConnectionStatus from "@/components/ConnectionStatus";
 import { useWaiterSocket } from "@/hooks/useWaiterSocket";
 import type { SaleWithItems } from "@/types/sale";
-
-const SALE_SERVICE_URL =
-  process.env.NEXT_PUBLIC_SALE_SERVICE_URL ?? "http://localhost:3003";
+import { API_URL } from "@/lib/api";
 
 export default function MesaComandaPage({ params }: { params: { numero: string } }) {
   const { numero } = params;
@@ -20,23 +18,27 @@ export default function MesaComandaPage({ params }: { params: { numero: string }
   const [closing, setClosing] = useState(false);
   const [closeError, setCloseError] = useState<string | null>(null);
 
-  useEffect(() => {
-    async function loadSale() {
-      try {
-        const response = await fetch(`${SALE_SERVICE_URL}/sales/table/${numero}`);
-        if (response.ok) {
-          const data = await response.json();
-          setSale(data);
-        }
-      } finally {
-        setLoading(false);
+  const loadSale = useCallback(async () => {
+    try {
+      const response = await fetch(`${API_URL}/sales/table/${numero}`);
+      if (response.ok) {
+        const data = await response.json();
+        setSale(data);
       }
+    } catch {
+      // servidor indisponível: o aviso da demo já explica
+    } finally {
+      setLoading(false);
     }
-
-    loadSale();
   }, [numero]);
 
+  useEffect(() => {
+    loadSale();
+  }, [loadSale]);
+
   const { connected } = useWaiterSocket({
+    onConnect: () => loadSale(),
+    onNewSale: () => loadSale(),
     onSaleClosed: (event) => {
       if (String(event.tableNumber) === numero) {
         router.push("/");
@@ -48,7 +50,7 @@ export default function MesaComandaPage({ params }: { params: { numero: string }
     setClosing(true);
     setCloseError(null);
     try {
-      const response = await fetch(`${SALE_SERVICE_URL}/sales/table/${numero}/close`, {
+      const response = await fetch(`${API_URL}/sales/table/${numero}/close`, {
         method: "POST",
       });
 
@@ -57,11 +59,13 @@ export default function MesaComandaPage({ params }: { params: { numero: string }
         return;
       }
 
-      if (response.status === 400) {
-        setCloseError(
-          "Não é possível fechar a conta — há pedidos em preparo na cozinha. Aguarde todos os pedidos serem finalizados."
-        );
-      }
+      setCloseError(
+        response.status === 400
+          ? "Não é possível fechar a conta: há pedidos em preparo na cozinha. Aguarde todos os pedidos serem finalizados."
+          : "Não foi possível fechar a conta. Tente novamente."
+      );
+    } catch {
+      setCloseError("Não foi possível fechar a conta. Tente novamente.");
     } finally {
       setClosing(false);
     }

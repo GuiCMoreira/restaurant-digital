@@ -9,9 +9,7 @@ import { useSocketContext } from "@/providers/SocketProvider";
 import CategoryFilter from "@/components/CategoryFilter";
 import MenuItemCard from "@/components/MenuItemCard";
 import CartButton from "@/components/CartButton";
-
-const SALE_SERVICE_URL =
-  process.env.NEXT_PUBLIC_SALE_SERVICE_URL ?? "http://localhost:3003";
+import { API_URL } from "@/lib/api";
 
 const THANK_YOU_DURATION = 3000;
 
@@ -33,7 +31,7 @@ export default function CardapioPage({ params }: { params: { numero: string } })
   const hasOrders = orders.length > 0 || hasOpenSale;
 
   useEffect(() => {
-    fetch(`${SALE_SERVICE_URL}/sales/table/${numero}`)
+    fetch(`${API_URL}/sales/table/${numero}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((sale) => {
         if (sale) {
@@ -46,6 +44,10 @@ export default function CardapioPage({ params }: { params: { numero: string } })
 
   useEffect(() => {
     if (!isReset) return;
+
+    setShowThankYou(true);
+    setBillRequested(false);
+    setHasOpenSale(false);
 
     const timeout = setTimeout(() => {
       setShowThankYou(false);
@@ -69,7 +71,7 @@ export default function CardapioPage({ params }: { params: { numero: string } })
     <main className="mx-auto max-w-4xl px-4 pb-28 pt-6">
       {billRequested && (
         <div className="animate-slide-down-in mb-4 rounded-lg bg-spice px-4 py-3 text-sm font-medium text-linen">
-          Conta solicitada — novos pedidos não são permitidos
+          Conta solicitada: novos pedidos não são permitidos
         </div>
       )}
 

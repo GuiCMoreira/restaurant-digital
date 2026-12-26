@@ -13,5 +13,6 @@ import { KitchenService } from './kitchen.service';
     KitchenGateway,
     KitchenConsumer,
   ],
+  exports: [KitchenService],
 })
 export class KitchenModule {}
